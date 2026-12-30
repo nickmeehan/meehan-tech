@@ -5,7 +5,7 @@ Each product name on the home page is a link that opens that product's own site 
 ## Sub-features
 
 - `link-next-meeting` links `Next Meeting` to `https://nextmeet.ing/`.
-- `link-frontmatter` links `Frontmatter` to `https://frontmatter.news/`.
+- `link-fragments` links `Fragments` to `https://fragments.run/`.
 - `link-new-tab` opens every product link in a new tab.
 - `link-destination` lands on a live page at each destination.
 
@@ -19,12 +19,12 @@ Preconditions:
 
 - `control doctor` reports every line `ok`.
 - `E=$(control evidence)` is set.
-- The network reaches `nextmeet.ing` and `frontmatter.news`.
+- The network reaches `nextmeet.ing` and `fragments.run`.
 
 - **Load the list.** Open `/`. Run `control shot / home`. The journal line reads `HTTP 200`, and `$E/home.png` shows both product names as headings.
 - **Count the products.** Run `grep -c '<div class="product">' "$E/home.html"`. It prints `2`.
-- **Read the links.** Run `grep -o '<a href="[^"]*" target="_blank">[^<]*</a>' "$E/home.html"`. It prints exactly two lines, `<a href="https://nextmeet.ing/" target="_blank">Next Meeting</a>` and `<a href="https://frontmatter.news/" target="_blank">Frontmatter</a>`, one per product counted above.
-- **Follow each link.** Load each `href` as the new tab would. Run `curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\n' https://nextmeet.ing/ | tee -a "$E/journal.txt"`, then the same for `https://frontmatter.news/`. Each prints `200` and a URL on that product's own domain.
+- **Read the links.** Run `grep -o '<a href="[^"]*" target="_blank">[^<]*</a>' "$E/home.html"`. It prints exactly two lines, `<a href="https://nextmeet.ing/" target="_blank">Next Meeting</a>` and `<a href="https://fragments.run/" target="_blank">Fragments</a>`, one per product counted above.
+- **Follow each link.** Load each `href` as the new tab would. Run `curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\n' https://nextmeet.ing/ | tee -a "$E/journal.txt"`, then the same for `https://fragments.run/`. Each prints `200` and a URL on that product's own domain.
 - **Proof.** Keep `$E/home.png`, `$E/home.html` and the journal lines for the shot and both `curl` calls.
 
 ## Gotchas
