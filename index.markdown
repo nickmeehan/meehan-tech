@@ -21,7 +21,7 @@ layout: default
 
         <div class="product">
           <h3><a href="https://fragments.run/" target="_blank">Fragments</a></h3>
-          <p>Press a hotkey, type or dictate a thought, and it becomes a Markdown note or starts a Claude Code session.</p>
+          <p>The fastest way to start novel work.</p>
         </div>
       </div>
 
