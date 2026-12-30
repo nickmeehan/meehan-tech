@@ -20,8 +20,8 @@ layout: default
         </div>
 
         <div class="product">
-          <h3><a href="https://frontmatter.news/" target="_blank">Frontmatter</a></h3>
-          <p>Compare real-time coding agent configurations side by side.</p>
+          <h3><a href="https://fragments.run/" target="_blank">Fragments</a></h3>
+          <p>The fastest way to start novel work.</p>
         </div>
       </div>
 
