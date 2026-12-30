@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/../../.." && pwd -P)
+port=${PORT:-4103}
+tmp=${TMPDIR:-/tmp}
+root=${tmp%/}/verify-meehan-tech
+instance=$root/$port
+url=http://127.0.0.1:$port
+mise=$(command -v mise || echo /opt/homebrew/bin/mise)
+chrome=${CHROME:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
+usage="usage: control launch | doctor | evidence | shot <path> <name> [width,height] | cleanup"
+
+evidence() { cat "$instance/evidence"; }
+
+running() { [ -f "$instance/server.pid" ] && kill -0 "$(cat "$instance/server.pid")" 2>/dev/null; }
+
+launch() {
+  if [ -f "$instance/server.pid" ]; then echo "an instance is already recorded in $instance; run cleanup first" >&2; exit 1; fi
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null; then echo "port $port is held by a process this run did not start; set PORT to a free port" >&2; exit 1; fi
+  cd "$repo"
+  "$mise" exec -- bundle check >/dev/null || BUNDLE_FROZEN=true "$mise" exec -- bundle install
+  local run
+  run=$root/evidence/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)
+  mkdir -p "$instance" "$run"
+  echo "$run" > "$instance/evidence"
+  "$mise" exec -- bundle exec jekyll serve --host 127.0.0.1 --port "$port" --destination "$instance/site" --no-watch --disable-disk-cache > "$run/server.log" 2>&1 &
+  echo $! > "$instance/server.pid"
+  for _ in $(seq 120); do
+    if curl -fsS "$url/" 2>/dev/null | grep -q '<h1 class="logo">meehan.tech</h1>'; then
+      echo "ready: $url (pid $(cat "$instance/server.pid"))"
+      echo "evidence: $run"
+      return
+    fi
+    running || break
+    sleep 0.25
+  done
+  echo "not ready; run cleanup. server log:" >&2
+  cat "$run/server.log" >&2
+  exit 1
+}
+
+status=0
+expect() {
+  local label=$1
+  shift
+  if "$@" >/dev/null 2>&1; then echo "ok   $label"; else echo "FAIL $label"; status=1; fi
+}
+
+doctor() {
+  if [ ! -f "$instance/server.pid" ]; then echo "FAIL nothing launched on port $port; run launch"; exit 1; fi
+  local pid stale
+  pid=$(cat "$instance/server.pid")
+  expect "server pid $pid is alive" kill -0 "$pid"
+  expect "port $port is held by pid $pid" test "$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t)" = "$pid"
+  expect "$url/ serves the meehan.tech home page" sh -c "curl -fsS '$url/' | grep -q '<h1 class=\"logo\">meehan.tech</h1>'"
+  expect "built from $repo" grep -qF "Source: $repo" "$(evidence)/server.log"
+  stale=$(find "$repo" -type f -newer "$instance/server.pid" -not -path "$repo/.claude/*" -not -path "$repo/.git/*" -not -name .git | head -5)
+  expect "no site file changed since launch${stale:+ (changed: $stale)}" test -z "$stale"
+  expect "chrome at $chrome" test -x "$chrome"
+  echo "evidence: $(evidence)"
+  exit "$status"
+}
+
+shot() {
+  local path=${1:?$usage} name=${2:?$usage} size=${3:-1280,900} run code
+  run=$(evidence)
+  code=$(curl -sS -o /dev/null -w '%{http_code}' "$url$path")
+  "$chrome" --headless --disable-gpu --no-first-run --no-default-browser-check --hide-scrollbars \
+    --user-data-dir="$instance/chrome" --window-size="$size" --virtual-time-budget=5000 \
+    --screenshot="$run/$name.png" --dump-dom "$url$path" > "$run/$name.html" 2>/dev/null
+  echo "$(date +%H:%M:%S) $name: GET $path -> HTTP $code at $size -> $name.png $name.html" | tee -a "$run/journal.txt"
+}
+
+cleanup() {
+  if [ ! -f "$instance/server.pid" ]; then echo "nothing launched on port $port"; return; fi
+  local pid run
+  pid=$(cat "$instance/server.pid")
+  run=$(evidence)
+  if ps -o command= -p "$pid" | grep -q "jekyll serve .*--port $port"; then
+    kill -INT "$pid"
+    for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+    if kill -0 "$pid" 2>/dev/null; then kill "$pid"; fi
+  fi
+  rm -rf "$instance"
+  echo "stopped pid $pid and removed $instance"
+  echo "evidence kept: $run"
+}
+
+case ${1:-} in
+  launch | doctor | evidence | cleanup) "$1" ;;
+  shot) shift; shot "$@" ;;
+  *) echo "$usage" >&2; exit 64 ;;
+esac
